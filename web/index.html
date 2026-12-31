@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>elf-binary-xray | ELF64 Hardening, Dynamic Linker &amp; Section Bloat Inspector</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+            <rect x="3" y="4" width="18" height="4" rx="1" fill="currentColor"/>
+            <rect x="3" y="10" width="11" height="4" rx="1" stroke="currentColor" stroke-width="1.8"/>
+            <rect x="16" y="10" width="5" height="4" rx="1" stroke="currentColor" stroke-width="1.8"/>
+            <rect x="3" y="16" width="7" height="4" rx="1" stroke="currentColor" stroke-width="1.8"/>
+            <rect x="12" y="16" width="9" height="4" rx="1" fill="currentColor"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-title">elf-binary-xray</h1>
+          <p class="brand-sub">ELF64 Binary Hardening, Dynamic Linker &amp; Section Bloat Inspector</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-export-md" class="btn btn-secondary" type="button">Export Markdown</button>
+        <button id="btn-export-json" class="btn btn-secondary" type="button">Export JSON</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="rail">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Upload ELF64 Binary</h2>
+          <span class="meta-hint">up to 16 MB</span>
+        </div>
+        <label id="drop-zone" class="drop-zone" for="file-input">
+          <input id="file-input" type="file" hidden />
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 16V4M12 4L7.5 8.5M12 4L16.5 8.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M4 16V18.5C4 19.33 4.67 20 5.5 20H18.5C19.33 20 20 19.33 20 18.5V16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          <span class="drop-title">Drop any Linux ELF64 executable or .so</span>
+          <span class="drop-sub">or click to browse compiled Rust / Go / C / C++ binaries</span>
+        </label>
+        <div id="upload-status" class="status-line" aria-live="polite"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Exploit Mitigation Matrix</h2>
+          <span id="meta-entry" class="meta-hint">0x0</span>
+        </div>
+        <div id="mitigation-grid" class="mitigation-grid"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Built-In ELF64 Binaries</h2>
+          <span class="meta-hint">3 presets</span>
+        </div>
+        <div id="preset-list" class="preset-list"></div>
+      </section>
+    </aside>
+
+    <section class="stage">
+      <div class="kpi-grid">
+        <article class="kpi-card">
+          <div class="kpi-label">Hardening Score</div>
+          <div class="kpi-value-row">
+            <span id="kpi-score" class="kpi-value">--</span>
+            <span id="kpi-verdict" class="verdict-pill">LOADING</span>
+          </div>
+          <div id="kpi-filename" class="kpi-foot">Waiting for binary</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">Target Architecture</div>
+          <div class="kpi-value-row">
+            <span id="kpi-arch" class="kpi-value kpi-value-sm">--</span>
+          </div>
+          <div id="kpi-type-foot" class="kpi-foot">ELF64 header</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">Dynamic Linker</div>
+          <div class="kpi-value-row">
+            <span id="kpi-libs" class="kpi-value">--</span>
+          </div>
+          <div id="kpi-interp-foot" class="kpi-foot">PT_INTERP &amp; DT_NEEDED</div>
+        </article>
+        <article class="kpi-card">
+          <div class="kpi-label">Reclaimable Bloat</div>
+          <div class="kpi-value-row">
+            <span id="kpi-bloat" class="kpi-value">--</span>
+          </div>
+          <div id="kpi-size-foot" class="kpi-foot">.debug_* &amp; .symtab overhead</div>
+        </article>
+      </div>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Section Size Distribution &amp; Program Header Segments</h2>
+          <span id="svg-meta" class="meta-hint">ELF64 layout</span>
+        </div>
+        <div id="svg-container" class="svg-container"></div>
+      </section>
+
+      <section class="panel workbench">
+        <div class="tabs-bar" role="tablist">
+          <button class="tab-btn active" data-tab="findings" role="tab" aria-selected="true" type="button">
+            Hardening Audit <span id="tab-count-findings" class="tab-count">0</span>
+          </button>
+          <button class="tab-btn" data-tab="sections" role="tab" aria-selected="false" type="button">
+            Section Bloat Map <span id="tab-count-sections" class="tab-count">0</span>
+          </button>
+          <button class="tab-btn" data-tab="linker" role="tab" aria-selected="false" type="button">
+            Dynamic Linker &amp; Segments <span id="tab-count-segments" class="tab-count">0</span>
+          </button>
+          <button class="tab-btn" data-tab="script" role="tab" aria-selected="false" type="button">
+            Hardening Flags &amp; Strip
+          </button>
+        </div>
+
+        <div id="tab-findings" class="tab-panel active">
+          <div class="filter-bar">
+            <button class="filter-btn active" data-sev="ALL" type="button">All</button>
+            <button class="filter-btn" data-sev="CRITICAL" type="button">Critical</button>
+            <button class="filter-btn" data-sev="HIGH" type="button">High</button>
+            <button class="filter-btn" data-sev="MEDIUM" type="button">Medium</button>
+            <button class="filter-btn" data-sev="LOW" type="button">Low</button>
+          </div>
+          <div id="findings-list" class="findings-list"></div>
+        </div>
+
+        <div id="tab-sections" class="tab-panel">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Section</th>
+                  <th>Type</th>
+                  <th>Category</th>
+                  <th>Offset</th>
+                  <th>Size</th>
+                  <th>% of Binary</th>
+                </tr>
+              </thead>
+              <tbody id="sections-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="tab-linker" class="tab-panel">
+          <div id="linker-meta" class="linker-meta"></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Segment Type</th>
+                  <th>Flags</th>
+                  <th>File Offset</th>
+                  <th>Virtual Addr</th>
+                  <th>File Size</th>
+                  <th>Mem Size</th>
+                </tr>
+              </thead>
+              <tbody id="segments-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="tab-script" class="tab-panel">
+          <div class="script-toolbar">
+            <span class="script-note">Tailored RUSTFLAGS, GCC/Clang hardening flags, and split-debuginfo strip commands.</span>
+            <div class="script-btns">
+              <button id="btn-copy-script" class="btn btn-secondary" type="button">Copy Script</button>
+              <button id="btn-download-script" class="btn btn-primary" type="button">Download .sh</button>
+            </div>
+          </div>
+          <pre class="code-block"><code id="hardening-code"></code></pre>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

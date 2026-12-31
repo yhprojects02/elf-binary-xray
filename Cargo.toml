@@ -1,0 +1,11 @@
+[package]
+name = "elf-binary-xray"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency Rust 2021 ELF64 binary hardening auditor, dynamic linker & section bloat inspector, and compiler hardening flag generator."
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
